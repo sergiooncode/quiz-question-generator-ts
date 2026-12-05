@@ -5,6 +5,7 @@ import {
   fetchBandMatrix,
   fetchDrilldown,
   fetchFunnel,
+  fetchTopicBand,
   type Band,
   type BandMatrixCell,
   type DrilldownQuery,
@@ -12,9 +13,11 @@ import {
   type FunnelStage,
   type FunnelStep,
   type JudgedBand,
+  type TopicBandResult,
 } from '../api/analytics'
 import BandMatrix from './charts/BandMatrix.vue'
 import FunnelChart from './charts/FunnelChart.vue'
+import TopicHeatmap from './charts/TopicHeatmap.vue'
 import QuestionDrilldown from './QuestionDrilldown.vue'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -46,10 +49,23 @@ async function loadMatrix() {
   }
 }
 
+// --- Topic × band heatmap -------------------------------------------------------
+const topicBand = ref<TopicBandResult | null>(null)
+const topicBandError = ref<string | null>(null)
+
+async function loadTopicBand() {
+  try {
+    topicBand.value = await fetchTopicBand({ status: 'qualified' })
+  } catch (e) {
+    topicBandError.value = errorText(e)
+  }
+}
+
 // --- Shared drill-down ----------------------------------------------------------
 type Selection =
   | { chart: 'funnel'; stage: FunnelStage; title: string; query: DrilldownQuery }
   | { chart: 'matrix'; cell: { targetBand: Band; judgedBand: JudgedBand }; title: string; query: DrilldownQuery }
+  | { chart: 'heatmap'; cell: { topic: string; band: Band }; title: string; query: DrilldownQuery }
 
 const selection = ref<Selection | null>(null)
 const drilldown = ref<DrilldownQuestion[]>([])
@@ -86,6 +102,15 @@ function selectCell(cell: { targetBand: Band; judgedBand: JudgedBand }) {
   })
 }
 
+function selectTopicCell(cell: { topic: string; band: Band }) {
+  openDrilldown({
+    chart: 'heatmap',
+    cell,
+    title: `${cell.topic}, judged ${lower(cell.band)} (qualified)`,
+    query: { topic: cell.topic, band: cell.band, status: 'qualified' },
+  })
+}
+
 watch(funnelBand, () => {
   if (selection.value?.chart === 'funnel') selection.value = null
   loadFunnel()
@@ -94,6 +119,7 @@ watch(funnelBand, () => {
 onMounted(() => {
   loadFunnel()
   loadMatrix()
+  loadTopicBand()
 })
 </script>
 
@@ -137,6 +163,23 @@ onMounted(() => {
       :cells="matrix"
       :selected="selection?.chart === 'matrix' ? selection.cell : null"
       @select="selectCell"
+    />
+    <p v-else class="empty">Loading…</p>
+  </section>
+
+  <section class="chart">
+    <h2>Topic × band coverage</h2>
+    <p class="hint">
+      Qualified questions by topic and judged band, most crowded topics first. Empty cells show what to generate
+      next. A red outline marks a cell well above an even spread; a dashed one, well below (once the bank is big
+      enough for that to mean something). Click a cell to see its questions.
+    </p>
+    <p v-if="topicBandError" class="error">Could not load topic coverage: {{ topicBandError }}</p>
+    <TopicHeatmap
+      v-else-if="topicBand"
+      :data="topicBand"
+      :selected="selection?.chart === 'heatmap' ? selection.cell : null"
+      @select="selectTopicCell"
     />
     <p v-else class="empty">Loading…</p>
   </section>

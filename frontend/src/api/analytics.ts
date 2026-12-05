@@ -35,6 +35,17 @@ export interface FunnelStep {
   stopped: number
 }
 
+export interface TopicBandCell {
+  topic: string
+  band: Band
+  count: number
+}
+
+export interface TopicBandResult {
+  topics: string[]
+  cells: TopicBandCell[]
+}
+
 /** Query parameters accepted by the drill-down endpoint. */
 export type DrilldownQuery = Partial<{
   band: Band
@@ -65,6 +76,10 @@ export function fetchBandMatrix(): Promise<BandMatrixCell[]> {
 
 export function fetchFunnel(query: { targetBand?: Band } = {}): Promise<FunnelStep[]> {
   return get('/api/analytics/funnel', query)
+}
+
+export function fetchTopicBand(query: { status?: 'pending' | 'qualified' | 'rejected' } = {}): Promise<TopicBandResult> {
+  return get('/api/analytics/topic-band', query)
 }
 
 export function fetchDrilldown(query: DrilldownQuery): Promise<DrilldownQuestion[]> {

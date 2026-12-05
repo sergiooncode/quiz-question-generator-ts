@@ -13,6 +13,13 @@ const funnel = [
   { stage: 'fact_check', entered: 31, stopped: 2 },
   { stage: 'qualified', entered: 29, stopped: 29 },
 ]
+const topicBand = {
+  topics: ['Climate', 'Rivers'],
+  cells: [
+    { topic: 'Climate', band: 'EXPERT', count: 2 },
+    { topic: 'Rivers', band: 'ADVANCED', count: 1 },
+  ],
+}
 const questions = [
   { id: 1, uuid: 'a', questionText: 'Which river…?', topic: 'Rivers', targetBand: 'EXPERT', judgedBand: 'ADVANCED', status: 'QUALIFIED', stoppedAt: 'qualified' },
   { id: 2, uuid: 'b', questionText: 'Which desert…?', topic: 'Deserts', targetBand: 'EXPERT', judgedBand: 'ADVANCED', status: 'REJECTED', stoppedAt: 'stage2' },
@@ -21,10 +28,11 @@ const questions = [
 const ok = (data: unknown) => ({ ok: true, json: () => Promise.resolve({ data }) })
 const fail = (status: number, error: string) => ({ ok: false, status, json: () => Promise.resolve({ error }) })
 
-function stubApi(overrides: Partial<Record<'funnel' | 'matrix' | 'questions', unknown>> = {}) {
-  const responses = { funnel: ok(funnel), matrix: ok(matrix), questions: ok(questions), ...overrides }
+function stubApi(overrides: Partial<Record<'funnel' | 'matrix' | 'topicBand' | 'questions', unknown>> = {}) {
+  const responses = { funnel: ok(funnel), matrix: ok(matrix), topicBand: ok(topicBand), questions: ok(questions), ...overrides }
   const fetchMock = vi.fn((url: string) => {
     if (url.startsWith('/api/analytics/questions')) return Promise.resolve(responses.questions)
+    if (url.startsWith('/api/analytics/topic-band')) return Promise.resolve(responses.topicBand)
     if (url.startsWith('/api/analytics/funnel')) return Promise.resolve(responses.funnel)
     return Promise.resolve(responses.matrix)
   })
@@ -47,7 +55,7 @@ describe('QualityAnalytics', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/analytics/funnel')
     expect(fetchMock).toHaveBeenCalledWith('/api/analytics/band-matrix')
     expect(wrapper.text()).toContain('−28 failed Stage 0')
-    expect(wrapper.findAll('[role="gridcell"]')).toHaveLength(20)
+    expect(wrapper.findAll('.band-matrix [role="gridcell"]')).toHaveLength(20)
   })
 
   describe('funnel', () => {
@@ -89,7 +97,7 @@ describe('QualityAnalytics', () => {
       stubApi({ funnel: fail(500, 'Internal server error') })
       const wrapper = await mountPage()
       expect(wrapper.text()).toContain('Could not load the funnel: Internal server error')
-      expect(wrapper.findAll('[role="gridcell"]')).toHaveLength(20)
+      expect(wrapper.findAll('.band-matrix [role="gridcell"]')).toHaveLength(20)
     })
   })
 
@@ -118,6 +126,32 @@ describe('QualityAnalytics', () => {
       stubApi({ matrix: fail(500, 'Internal server error') })
       const wrapper = await mountPage()
       expect(wrapper.text()).toContain('Could not load the matrix: Internal server error')
+    })
+  })
+
+  describe('topic heatmap', () => {
+    it('loads qualified questions only', async () => {
+      const fetchMock = stubApi()
+      const wrapper = await mountPage()
+      expect(fetchMock).toHaveBeenCalledWith('/api/analytics/topic-band?status=qualified')
+      expect(wrapper.findAll('.topic-heatmap [role="gridcell"]')).toHaveLength(8)
+    })
+
+    it('lists the qualified questions behind a clicked cell', async () => {
+      const fetchMock = stubApi()
+      const wrapper = await mountPage()
+      await wrapper.find('[aria-label^="Climate, Expert:"]').trigger('click')
+      await flushPromises()
+      expect(fetchMock).toHaveBeenCalledWith('/api/analytics/questions?topic=Climate&band=EXPERT&status=qualified')
+      expect(wrapper.text()).toContain('Climate, judged expert (qualified)')
+      expect(wrapper.find('[aria-label^="Climate, Expert:"]').classes()).toContain('selected')
+    })
+
+    it('shows a heatmap error without hiding the other charts', async () => {
+      stubApi({ topicBand: fail(500, 'Internal server error') })
+      const wrapper = await mountPage()
+      expect(wrapper.text()).toContain('Could not load topic coverage: Internal server error')
+      expect(wrapper.findAll('.band-matrix [role="gridcell"]')).toHaveLength(20)
     })
   })
 
@@ -151,7 +185,7 @@ describe('QualityAnalytics', () => {
       await wrapper.find('[aria-label="28 failed Stage 0"]').trigger('click')
       await flushPromises()
       expect(wrapper.find('.drilldown .error').text()).toBe('stoppedAt: Invalid enum value')
-      expect(wrapper.findAll('[role="gridcell"]')).toHaveLength(20)
+      expect(wrapper.findAll('.band-matrix [role="gridcell"]')).toHaveLength(20)
     })
   })
 })
