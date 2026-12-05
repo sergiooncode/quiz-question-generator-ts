@@ -6,70 +6,152 @@ const matrix = [
   { targetBand: 'EXPERT', judgedBand: 'EXPERT', count: 26 },
   { targetBand: 'EXPERT', judgedBand: 'ADVANCED', count: 2 },
 ]
+const funnel = [
+  { stage: 'stage0', entered: 69, stopped: 28 },
+  { stage: 'review', entered: 41, stopped: 7 },
+  { stage: 'stage2', entered: 34, stopped: 3 },
+  { stage: 'fact_check', entered: 31, stopped: 2 },
+  { stage: 'qualified', entered: 29, stopped: 29 },
+]
 const questions = [
   { id: 1, uuid: 'a', questionText: 'Which river…?', topic: 'Rivers', targetBand: 'EXPERT', judgedBand: 'ADVANCED', status: 'QUALIFIED', stoppedAt: 'qualified' },
   { id: 2, uuid: 'b', questionText: 'Which desert…?', topic: 'Deserts', targetBand: 'EXPERT', judgedBand: 'ADVANCED', status: 'REJECTED', stoppedAt: 'stage2' },
 ]
 
 const ok = (data: unknown) => ({ ok: true, json: () => Promise.resolve({ data }) })
+const fail = (status: number, error: string) => ({ ok: false, status, json: () => Promise.resolve({ error }) })
 
-function stubApi(drilldown: unknown = ok(questions)) {
-  const fetchMock = vi.fn((url: string) =>
-    Promise.resolve(url.startsWith('/api/analytics/questions') ? drilldown : ok(matrix)),
-  )
+function stubApi(overrides: Partial<Record<'funnel' | 'matrix' | 'questions', unknown>> = {}) {
+  const responses = { funnel: ok(funnel), matrix: ok(matrix), questions: ok(questions), ...overrides }
+  const fetchMock = vi.fn((url: string) => {
+    if (url.startsWith('/api/analytics/questions')) return Promise.resolve(responses.questions)
+    if (url.startsWith('/api/analytics/funnel')) return Promise.resolve(responses.funnel)
+    return Promise.resolve(responses.matrix)
+  })
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
+}
+
+async function mountPage() {
+  const wrapper = mount(QualityAnalytics)
+  await flushPromises()
+  return wrapper
 }
 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('QualityAnalytics', () => {
-  it('loads and draws the band matrix', async () => {
+  it('loads and draws the funnel and the band matrix', async () => {
     const fetchMock = stubApi()
-    const wrapper = mount(QualityAnalytics)
-    await flushPromises()
+    const wrapper = await mountPage()
+    expect(fetchMock).toHaveBeenCalledWith('/api/analytics/funnel')
     expect(fetchMock).toHaveBeenCalledWith('/api/analytics/band-matrix')
+    expect(wrapper.text()).toContain('−28 failed Stage 0')
     expect(wrapper.findAll('[role="gridcell"]')).toHaveLength(20)
   })
 
-  it('lists the questions behind a clicked cell', async () => {
-    const fetchMock = stubApi()
-    const wrapper = mount(QualityAnalytics)
-    await flushPromises()
+  describe('funnel', () => {
+    it('lists the questions that stopped at a clicked stage', async () => {
+      const fetchMock = stubApi()
+      const wrapper = await mountPage()
+      await wrapper.find('[aria-label="3 rejected by the judge"]').trigger('click')
+      await flushPromises()
+      expect(fetchMock).toHaveBeenCalledWith('/api/analytics/questions?stoppedAt=stage2')
+      expect(wrapper.text()).toContain('Stopped here: rejected by the judge')
+      expect(wrapper.findAll('.drilldown li')).toHaveLength(2)
+    })
 
-    await wrapper.find('[aria-label^="Target Expert, judged Advanced:"]').trigger('click')
-    await flushPromises()
+    it('reloads split by requested band, and scopes the drill-down to it', async () => {
+      const fetchMock = stubApi()
+      const wrapper = await mountPage()
+      await wrapper.find('select').setValue('BEGINNER')
+      await flushPromises()
+      expect(fetchMock).toHaveBeenCalledWith('/api/analytics/funnel?targetBand=BEGINNER')
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/analytics/questions?targetBand=EXPERT&judgedBand=ADVANCED')
-    expect(wrapper.text()).toContain('Asked for expert, judged advanced')
-    expect(wrapper.findAll('.drilldown li')).toHaveLength(2)
-    expect(wrapper.text()).toContain('Deserts · Rejected by judge')
+      await wrapper.find('[aria-label="Qualified: 29 questions"]').trigger('click')
+      await flushPromises()
+      expect(fetchMock).toHaveBeenCalledWith('/api/analytics/questions?stoppedAt=qualified&targetBand=BEGINNER')
+      expect(wrapper.text()).toContain('Qualified (asked for beginner)')
+    })
+
+    it('closes a funnel drill-down when the band changes', async () => {
+      stubApi()
+      const wrapper = await mountPage()
+      await wrapper.find('[aria-label="28 failed Stage 0"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('.drilldown').exists()).toBe(true)
+      await wrapper.find('select').setValue('EXPERT')
+      await flushPromises()
+      expect(wrapper.find('.drilldown').exists()).toBe(false)
+    })
+
+    it('shows a funnel error without hiding the matrix', async () => {
+      stubApi({ funnel: fail(500, 'Internal server error') })
+      const wrapper = await mountPage()
+      expect(wrapper.text()).toContain('Could not load the funnel: Internal server error')
+      expect(wrapper.findAll('[role="gridcell"]')).toHaveLength(20)
+    })
   })
 
-  it('closes the drill-down', async () => {
-    stubApi()
-    const wrapper = mount(QualityAnalytics)
-    await flushPromises()
-    await wrapper.find('[aria-label^="Target Expert, judged Advanced:"]').trigger('click')
-    await flushPromises()
-    await wrapper.find('.drilldown .close').trigger('click')
-    expect(wrapper.find('.drilldown').exists()).toBe(false)
+  describe('band matrix', () => {
+    it('lists the questions behind a clicked cell', async () => {
+      const fetchMock = stubApi()
+      const wrapper = await mountPage()
+      await wrapper.find('[aria-label^="Target Expert, judged Advanced:"]').trigger('click')
+      await flushPromises()
+      expect(fetchMock).toHaveBeenCalledWith('/api/analytics/questions?targetBand=EXPERT&judgedBand=ADVANCED')
+      expect(wrapper.text()).toContain('Asked for expert, judged advanced')
+      expect(wrapper.text()).toContain('Deserts · Rejected by judge')
+    })
+
+    it('keeps a matrix drill-down open when the funnel band changes', async () => {
+      stubApi()
+      const wrapper = await mountPage()
+      await wrapper.find('[aria-label^="Target Expert, judged Advanced:"]').trigger('click')
+      await flushPromises()
+      await wrapper.find('select').setValue('EXPERT')
+      await flushPromises()
+      expect(wrapper.find('.drilldown').exists()).toBe(true)
+    })
+
+    it('shows a matrix error', async () => {
+      stubApi({ matrix: fail(500, 'Internal server error') })
+      const wrapper = await mountPage()
+      expect(wrapper.text()).toContain('Could not load the matrix: Internal server error')
+    })
   })
 
-  it('shows API errors instead of failing silently', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 500, json: () => Promise.resolve({ error: 'Internal server error' }) }))
-    const wrapper = mount(QualityAnalytics)
-    await flushPromises()
-    expect(wrapper.text()).toContain('Could not load the matrix: Internal server error')
-  })
+  describe('drill-down', () => {
+    it('highlights only the selection in the chart it came from', async () => {
+      stubApi()
+      const wrapper = await mountPage()
+      await wrapper.find('[aria-label^="Target Expert, judged Advanced:"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[aria-label^="Target Expert, judged Advanced:"]').classes()).toContain('selected')
+      expect(wrapper.findAll('.funnel .selected')).toHaveLength(0)
 
-  it('shows a drill-down error without losing the chart', async () => {
-    stubApi({ ok: false, status: 400, json: () => Promise.resolve({ error: 'stoppedAt: Invalid enum value' }) })
-    const wrapper = mount(QualityAnalytics)
-    await flushPromises()
-    await wrapper.find('[aria-label^="Target Expert, judged Expert:"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('.drilldown .error').text()).toBe('stoppedAt: Invalid enum value')
-    expect(wrapper.findAll('[role="gridcell"]')).toHaveLength(20)
+      await wrapper.find('[aria-label="28 failed Stage 0"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[aria-label="28 failed Stage 0"]').classes()).toContain('selected')
+      expect(wrapper.findAll('.band-matrix .selected')).toHaveLength(0)
+    })
+
+    it('closes', async () => {
+      stubApi()
+      const wrapper = await mountPage()
+      await wrapper.find('[aria-label="28 failed Stage 0"]').trigger('click')
+      await flushPromises()
+      await wrapper.find('.drilldown .close').trigger('click')
+      expect(wrapper.find('.drilldown').exists()).toBe(false)
+    })
+
+    it('shows a drill-down error without losing the charts', async () => {
+      stubApi({ questions: fail(400, 'stoppedAt: Invalid enum value') })
+      const wrapper = await mountPage()
+      await wrapper.find('[aria-label="28 failed Stage 0"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('.drilldown .error').text()).toBe('stoppedAt: Invalid enum value')
+      expect(wrapper.findAll('[role="gridcell"]')).toHaveLength(20)
+    })
   })
 })

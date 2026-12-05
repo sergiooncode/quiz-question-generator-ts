@@ -81,6 +81,23 @@ describe('aggregate endpoints', () => {
     ]);
   });
 
+  it('funnel split by target band keeps unreviewed questions', async () => {
+    prisma.question.findMany.mockResolvedValue([
+      question(1),
+      question(2, { reviews: [], targetDifficultyLabel: 'BEGINNER' }),
+      question(3, { answerSources: [], reviews: [], targetDifficultyLabel: 'BEGINNER' }),
+    ]);
+    const c = ctx({ targetBand: 'BEGINNER' });
+    await getFunnel(c);
+    expect(c.body.data.map((s: any) => [s.stage, s.entered, s.stopped])).toEqual([
+      ['stage0', 2, 1],
+      ['review', 1, 1],
+      ['stage2', 0, 0],
+      ['fact_check', 0, 0],
+      ['qualified', 0, 0],
+    ]);
+  });
+
   it('band matrix', async () => {
     const c = ctx();
     await getBandMatrix(c);
@@ -129,6 +146,7 @@ describe('validation', () => {
   it.each([
     [{ status: 'bogus' }, /status/],
     [{ band: 'HARD' }, /band/],
+    [{ targetBand: 'HARD' }, /targetBand/],
     [{ from: 'not-a-date' }, /from/],
   ])('rejects %j with a 400', async (query, message) => {
     await expect(getFunnel(ctx(query))).rejects.toMatchObject({ status: 400, message: expect.stringMatching(message) });

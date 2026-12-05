@@ -103,6 +103,11 @@ export function toAnalyticsRow(question: QuestionRecord): AnalyticsRow {
 export interface AnalyticsFilters {
   /** Judged band (project rule: bucket by the judge, not the generator). */
   band?: Band;
+  /**
+   * The band the question was generated for. Every question has one, so use
+   * it where unreviewed questions must stay in, such as the funnel.
+   */
+  targetBand?: Band;
   topic?: string;
   status?: StatusFilter;
   from?: Date;
@@ -111,7 +116,6 @@ export interface AnalyticsFilters {
 
 /** Extra filters that select the questions behind one bar or cell. */
 export interface DrilldownFilters extends AnalyticsFilters {
-  targetBand?: Band;
   judgedBand?: JudgedBand;
   stoppedAt?: FunnelStage;
   scoreDimension?: ScoreDimension;

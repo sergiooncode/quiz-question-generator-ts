@@ -20,6 +20,7 @@ const band = z.enum(BANDS as [string, ...string[]]);
 
 const filtersSchema = z.object({
   band: band.optional(),
+  targetBand: band.optional(),
   topic: z.string().min(1).optional(),
   status: z.enum(['pending', 'qualified', 'rejected']).optional(),
   from: z.coerce.date().optional(),
@@ -28,7 +29,6 @@ const filtersSchema = z.object({
 
 const drilldownSchema = filtersSchema
   .extend({
-    targetBand: band.optional(),
     judgedBand: z.enum(['UNREVIEWED', ...BANDS] as [string, ...string[]]).optional(),
     stoppedAt: z.enum(FUNNEL_STAGES as [string, ...string[]]).optional(),
     scoreDimension: z.enum(SCORE_DIMENSIONS as [string, ...string[]]).optional(),

@@ -73,7 +73,7 @@ Read-only endpoints behind the quality charts (Epic 6). Status and funnel stage 
 | `GET /api/analytics/judge-scores` | Count of each AK/CL/OD/TS score (1–5) per judged band |
 | `GET /api/analytics/questions` | The questions behind any bar or cell |
 
-All accept `band` (judged), `topic`, `status` (`pending`, `qualified`, `rejected`), `from` and `to`. The `questions` drill-down also accepts `targetBand`, `judgedBand`, `stoppedAt`, and `scoreDimension` with `score`.
+All accept `band` (judged), `targetBand` (the band requested at generation; use it where unreviewed questions must stay in, as in the funnel), `topic`, `status` (`pending`, `qualified`, `rejected`), `from` and `to`. The `questions` drill-down also accepts `judgedBand`, `stoppedAt`, and `scoreDimension` with `score`.
 
 ## Configuration
 

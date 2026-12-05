@@ -27,6 +27,14 @@ export interface DrilldownQuestion {
   stoppedAt: FunnelStage
 }
 
+export interface FunnelStep {
+  stage: FunnelStage
+  /** Questions that reached this stage. */
+  entered: number
+  /** Questions that stopped here. For `qualified`, the questions that made it. */
+  stopped: number
+}
+
 /** Query parameters accepted by the drill-down endpoint. */
 export type DrilldownQuery = Partial<{
   band: Band
@@ -53,6 +61,10 @@ async function get<T>(path: string, query: Record<string, string | undefined> = 
 
 export function fetchBandMatrix(): Promise<BandMatrixCell[]> {
   return get('/api/analytics/band-matrix')
+}
+
+export function fetchFunnel(query: { targetBand?: Band } = {}): Promise<FunnelStep[]> {
+  return get('/api/analytics/funnel', query)
 }
 
 export function fetchDrilldown(query: DrilldownQuery): Promise<DrilldownQuestion[]> {
