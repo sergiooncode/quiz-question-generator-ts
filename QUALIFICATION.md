@@ -128,6 +128,34 @@ Suggested shape:
 - `rejectionReasons` Json
 - `createdAt`
 
+### How `qualify` decides (Stages 0–2)
+
+Implemented in `backend/libs/qualification/src/qualification-decision.ts`,
+using each question's latest review and latest qualification.
+
+| Condition | `publicationStatus` | `factCheckStatus` |
+| --------- | ------------------- | ----------------- |
+| Any Stage 0 failure | REJECTED | NOT_NEEDED |
+| Not reviewed yet | CANDIDATE | NOT_NEEDED |
+| `is_valid = false`, `topic_mismatch`, or `style_violations` | REJECTED | NOT_NEEDED |
+| `factual_concerns`, no Stage 3 result yet | CANDIDATE | PENDING |
+| `factual_concerns`, Stage 3 CONFIRMED | REJECTED (`fact_check_confirmed`) | CONFIRMED |
+| `factual_concerns`, Stage 3 REFUTED | QUALIFIED | REFUTED |
+| Otherwise | QUALIFIED | NOT_NEEDED |
+
+- **All reasons are recorded**, Stage 0 codes first, then judge reasons.
+- **Style violations reject.** Fixing or regenerating produces a new version
+  that gets qualified again.
+- **No fact check is queued for a question already rejected** for another
+  reason, so Stage 3 spend goes only to questions that could ship.
+- **Idempotent history.** A new row is written only when the outcome differs
+  from the latest one, so reruns write nothing and changes keep a history.
+- **Earlier results are protected.** PUBLISHED questions are never touched,
+  and an existing Stage 3 result is carried over rather than reset.
+  Limitation: if a newer review raises different concerns, the old Stage 3
+  result still applies.
+- **QUALIFIED is per question.** Stage 4 balancing decides what goes in the book.
+
 ---
 
 ## Linear task breakdown

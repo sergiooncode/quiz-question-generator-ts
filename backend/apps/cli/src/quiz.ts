@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { prisma, DifficultyLevel } from '../../../libs/db/src';
 import { generate_question, judgeQuestion, GeneratedQuestion } from '../../../libs/llm/src';
 import { escapeCsv, parseCsvLine } from './csv';
+import { runQualify, formatQualifySummary } from './qualify';
 
 const program = new Command();
 
@@ -403,6 +404,33 @@ program
       }
 
       console.log(`\x1b[32mImported ${imported} questions. Skipped ${skipped} rows.\x1b[0m`);
+    } catch (error) {
+      console.error(
+        `\x1b[31mError: ${error instanceof Error ? error.message : String(error)}\x1b[0m`
+      );
+      process.exit(1);
+    } finally {
+      await prisma.$disconnect();
+    }
+  });
+
+program
+  .command('qualify')
+  .description('Run qualification Stages 0-2 over the question bank and record the outcome')
+  .option('-t, --topic <topic>', 'Only qualify questions with this topic')
+  .addOption(
+    new Option('--status <status>', 'Only qualify questions with this current publication status')
+      .choices(['CANDIDATE', 'QUALIFIED', 'REJECTED', 'PUBLISHED'])
+  )
+  .option('--dry-run', 'Report what would change without writing', false)
+  .action(async (options) => {
+    try {
+      const summary = await runQualify(prisma, {
+        topic: options.topic,
+        status: options.status,
+        dryRun: options.dryRun,
+      });
+      console.log(formatQualifySummary(summary));
     } catch (error) {
       console.error(
         `\x1b[31mError: ${error instanceof Error ? error.message : String(error)}\x1b[0m`
