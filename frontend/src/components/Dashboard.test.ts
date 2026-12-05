@@ -6,8 +6,8 @@ const stats = {
   total: 69,
   reviewed: 37,
   byDifficulty: {
-    EXPERT: { total: 63, reviewed: 33 },
-    ADVANCED: { total: 6, reviewed: 4 },
+    EXPERT: { total: 64, reviewed: 32 },
+    ADVANCED: { total: 5, reviewed: 5 },
   },
 }
 
@@ -17,6 +17,12 @@ function mockFetch(body: unknown) {
   return fetchMock
 }
 
+/** The charts have their own tests; stub them so only the summary is under test here. */
+const mountDashboard = () => mount(Dashboard, { global: { stubs: { QualityAnalytics: true } } })
+
+const rowText = (wrapper: ReturnType<typeof mount>) =>
+  wrapper.findAll('tbody tr').map((tr) => tr.findAll('th, td').map((c) => c.text()))
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -24,26 +30,47 @@ afterEach(() => {
 describe('Dashboard', () => {
   it('shows a loading state before stats arrive', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
-    const wrapper = mount(Dashboard)
+    const wrapper = mountDashboard()
     expect(wrapper.text()).toContain('Loading...')
+    expect(wrapper.find('table').exists()).toBe(false)
   })
 
   it('fetches /api/stats on mount', async () => {
     const fetchMock = mockFetch({ data: stats })
-    mount(Dashboard)
+    mountDashboard()
     await flushPromises()
     expect(fetchMock).toHaveBeenCalledWith('/api/stats')
   })
 
-  it('renders totals and a section per difficulty with unreviewed counts', async () => {
+  it('summarises the bank in one table: totals first, then every band in order', async () => {
     mockFetch({ data: stats })
-    const wrapper = mount(Dashboard)
+    const wrapper = mountDashboard()
     await flushPromises()
-
-    const values = wrapper.findAll('.stat-value').map((el) => el.text())
-    // total, reviewed, then per band: total, reviewed, unreviewed
-    expect(values).toEqual(['69', '37', '63', '33', '30', '6', '4', '2'])
-    expect(wrapper.findAll('h2').map((el) => el.text())).toEqual(['EXPERT', 'ADVANCED'])
+    expect(rowText(wrapper)).toEqual([
+      ['All bands', '69', '37', '32'],
+      ['Beginner', '0', '0', '0'],
+      ['Intermediate', '0', '0', '0'],
+      ['Advanced', '5', '5', '0'],
+      ['Expert', '64', '32', '32'],
+    ])
     expect(wrapper.text()).not.toContain('Loading...')
+  })
+
+  it('emphasises the totals row and mutes empty bands', async () => {
+    mockFetch({ data: stats })
+    const wrapper = mountDashboard()
+    await flushPromises()
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows[0].classes()).toContain('total')
+    expect(rows[1].classes()).toContain('zero')
+    expect(rows[4].classes()).not.toContain('zero')
+  })
+
+  it('shows the quality charts below the summary', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+    const wrapper = mountDashboard()
+    expect(wrapper.findComponent({ name: 'QualityAnalytics' }).exists()).toBe(true)
+    const html = wrapper.html()
+    expect(html.indexOf('Question bank')).toBeLessThan(html.indexOf('quality-analytics-stub'))
   })
 })

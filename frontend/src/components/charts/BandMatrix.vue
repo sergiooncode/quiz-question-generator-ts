@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Band, BandMatrixCell, JudgedBand } from '../../api/analytics'
-import { formatRate, layoutBandMatrix } from '../../charts/band-matrix'
+import { formatRate, layoutBandMatrix, type MatrixCellLayout } from '../../charts/band-matrix'
 
 const props = defineProps<{
   cells: BandMatrixCell[]
@@ -21,54 +21,80 @@ function isSelected(c: { targetBand: Band; judgedBand: JudgedBand }) {
 function label(band: string) {
   return band === 'UNREVIEWED' ? 'Unreviewed' : band.charAt(0) + band.slice(1).toLowerCase()
 }
+
+function select(cell: MatrixCellLayout) {
+  if (cell.count > 0) emit('select', { targetBand: cell.targetBand, judgedBand: cell.judgedBand })
+}
+
+// State classes (hit, selected, empty, unreviewed) stay on the <g> as hooks for tests;
+// these helpers turn them into Tailwind styling.
+const FOCUS = 'group-focus-visible:stroke-fg group-focus-visible:stroke-[3]'
+
+function outlineClass(cell: MatrixCellLayout) {
+  if (isSelected(cell)) return 'stroke-fg stroke-[3]'
+  return cell.isHit ? `stroke-success stroke-2 ${FOCUS}` : FOCUS
+}
+
+function fillClass(cell: MatrixCellLayout) {
+  if (cell.judgedBand === 'UNREVIEWED') return 'fill-muted'
+  return cell.count > 0 ? 'fill-accent group-hover:fill-accent-hover' : 'fill-accent'
+}
+
+function countClass(cell: MatrixCellLayout) {
+  if (cell.count === 0) return 'fill-muted font-normal'
+  return cell.invertText ? 'fill-white font-semibold' : 'fill-fg font-semibold'
+}
 </script>
 
 <template>
   <svg
-    class="band-matrix"
+    class="band-matrix h-auto w-full max-w-[720px] text-[13px]"
     :viewBox="`0 0 ${layout.width} ${layout.height}`"
     role="grid"
     aria-label="Target band versus judged band"
   >
-    <text class="axis-title" :x="layout.columns[0].x" y="14">Judged band →</text>
+    <text class="fill-muted text-xs" :x="layout.columns[0].x" y="14">Judged band →</text>
     <text
       v-for="col in layout.columns"
       :key="col.band"
-      class="col-label"
+      class="fill-fg font-medium"
       :x="col.x"
       :y="38"
       text-anchor="middle"
     >{{ label(col.band) }}</text>
-    <text class="col-label rate-label" :x="layout.rateX" :y="38">Hit rate</text>
+    <text class="fill-fg font-semibold" :x="layout.rateX" :y="38">Hit rate</text>
 
     <g v-for="row in layout.rows" :key="row.band">
-      <text class="row-label" :x="8" :y="row.y" dominant-baseline="middle">{{ label(row.band) }}</text>
+      <text class="fill-fg font-medium" :x="8" :y="row.y" dominant-baseline="middle">{{ label(row.band) }}</text>
     </g>
 
     <g
       v-for="cell in layout.cells"
       :key="`${cell.targetBand}-${cell.judgedBand}`"
-      class="cell"
-      :class="{ hit: cell.isHit, empty: cell.count === 0, selected: isSelected(cell), unreviewed: cell.judgedBand === 'UNREVIEWED' }"
+      class="group outline-none"
+      :class="[
+        { hit: cell.isHit, empty: cell.count === 0, selected: isSelected(cell), unreviewed: cell.judgedBand === 'UNREVIEWED' },
+        cell.count > 0 ? 'cursor-pointer' : 'cursor-default',
+      ]"
       role="gridcell"
       :tabindex="cell.count > 0 ? 0 : -1"
       :aria-label="`Target ${label(cell.targetBand)}, judged ${label(cell.judgedBand)}: ${cell.count} questions`"
-      @click="cell.count > 0 && emit('select', { targetBand: cell.targetBand, judgedBand: cell.judgedBand })"
-      @keydown.enter="cell.count > 0 && emit('select', { targetBand: cell.targetBand, judgedBand: cell.judgedBand })"
+      @click="select(cell)"
+      @keydown.enter="select(cell)"
     >
-      <rect :x="cell.x" :y="cell.y" :width="cell.size" :height="cell.size" rx="6" class="cell-bg" />
+      <rect :x="cell.x" :y="cell.y" :width="cell.size" :height="cell.size" rx="6" class="fill-line/35" :class="outlineClass(cell)" />
       <rect
         :x="cell.x"
         :y="cell.y"
         :width="cell.size"
         :height="cell.size"
         rx="6"
-        class="cell-fill"
+        :class="fillClass(cell)"
         :fill-opacity="cell.intensity"
       />
       <text
-        class="cell-count"
-        :class="{ inverted: cell.invertText }"
+        class="pointer-events-none tabular-nums"
+        :class="countClass(cell)"
         :x="cell.x + cell.size / 2"
         :y="cell.y + cell.size / 2"
         text-anchor="middle"
@@ -79,34 +105,10 @@ function label(band: string) {
     <text
       v-for="(rate, i) in layout.hitRates"
       :key="rate.targetBand"
-      class="rate"
+      class="fill-fg tabular-nums"
       :x="layout.rateX"
       :y="layout.rows[i].y"
       dominant-baseline="middle"
     >{{ formatRate(rate) }}</text>
   </svg>
 </template>
-
-<style scoped>
-.band-matrix {
-  width: 100%;
-  max-width: 720px;
-  height: auto;
-  font-size: 13px;
-}
-.axis-title { fill: var(--muted); font-size: 12px; }
-.col-label, .row-label { fill: var(--text); font-weight: 500; }
-.rate-label { font-weight: 600; }
-.rate { fill: var(--text); font-variant-numeric: tabular-nums; }
-.cell { cursor: pointer; outline: none; }
-.cell.empty { cursor: default; }
-.cell-bg { fill: var(--border); fill-opacity: 0.35; }
-.cell-fill { fill: var(--accent); }
-.cell.unreviewed .cell-fill { fill: var(--muted); }
-.cell.hit .cell-bg { stroke: var(--success); stroke-width: 2; }
-.cell.selected .cell-bg, .cell:focus-visible .cell-bg { stroke: var(--text); stroke-width: 3; }
-.cell:not(.empty):hover .cell-fill { fill: var(--accent-hover); }
-.cell-count { fill: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; }
-.cell-count.inverted { fill: #fff; }
-.cell.empty .cell-count { fill: var(--muted); font-weight: 400; }
-</style>

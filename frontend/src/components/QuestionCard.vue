@@ -29,58 +29,62 @@ async function runReview() {
 </script>
 
 <template>
-  <div class="card">
-    <h3>{{ question.questionText }}</h3>
-    <ul class="options">
+  <div class="mb-3 rounded-lg border border-line p-4">
+    <h3 class="mb-2 text-[15px] font-bold">{{ question.questionText }}</h3>
+    <ul>
       <li
         v-for="(opt, i) in question.options"
         :key="i"
-        :class="{ correct: 'abcd'[i] === question.correctOption }"
+        class="py-1 text-sm"
+        :class="{ 'font-semibold text-success': 'abcd'[i] === question.correctOption }"
       >
         {{ labels[i] }}. {{ opt }}
       </li>
     </ul>
-    <div class="meta">
+    <div class="mt-2 text-[13px] text-muted">
       <span>{{ question.topic }}</span> &middot;
-      <span class="badge">{{ question.targetDifficultyLabel }}</span>
+      <span class="inline-block rounded-xl bg-accent px-2 py-0.5 text-xs text-white">{{ question.targetDifficultyLabel }}</span>
       &middot; <span>{{ new Date(question.createdAt).toLocaleDateString() }}</span>
     </div>
-    <div v-if="review" class="review-section">
-      <div class="review-header">
+    <div v-if="review" class="mt-2.5 rounded-lg border border-line p-2.5 text-[13px]">
+      <div class="mb-1.5 flex items-center justify-between">
         <strong>Review</strong>
-        <span :class="['validity-badge', review.isValid ? 'valid' : 'invalid']">
+        <span
+          class="rounded-xl px-2 py-0.5 text-xs font-semibold text-white"
+          :class="review.isValid ? 'bg-success' : 'bg-danger'"
+        >
           {{ review.isValid ? 'Valid' : 'Invalid' }}
         </span>
       </div>
-      <div class="review-score">
+      <div class="mb-1.5 text-muted">
         Score: <strong>{{ review.difficultyScore }}</strong> ({{ review.difficultyLabel }})
       </div>
-      <div class="review-rubric">
+      <div class="flex gap-3 text-xs text-muted">
         <span title="Accessibility of Knowledge">AK: {{ review.ak }}</span>
         <span title="Cognitive Load">CL: {{ review.cl }}</span>
         <span title="Obscurity of Distractors">OD: {{ review.od }}</span>
         <span title="Topic Specialization">TS: {{ review.ts }}</span>
       </div>
-      <div v-if="review.topicMismatch" class="review-warning">Topic mismatch detected</div>
-      <ul v-if="review.styleViolations?.length" class="review-issues">
+      <div v-if="review.topicMismatch" class="mt-1.5 text-xs text-danger">Topic mismatch detected</div>
+      <ul v-if="review.styleViolations?.length" class="mt-1.5 list-disc pl-[18px] text-xs text-muted">
         <li v-for="(v, i) in review.styleViolations" :key="i">{{ v }}</li>
       </ul>
-      <ul v-if="review.factualConcerns?.length" class="review-issues">
+      <ul v-if="review.factualConcerns?.length" class="mt-1.5 list-disc pl-[18px] text-xs text-muted">
         <li v-for="(c, i) in review.factualConcerns" :key="i">{{ c }}</li>
       </ul>
-      <details v-if="review.rawJudgeOutput" class="raw-output">
-        <summary>Raw judge output</summary>
-        <pre>{{ JSON.stringify(review.rawJudgeOutput, null, 2) }}</pre>
+      <details v-if="review.rawJudgeOutput" class="mt-2 text-xs text-muted">
+        <summary class="cursor-pointer">Raw judge output</summary>
+        <pre class="mt-1.5 overflow-x-auto rounded-lg bg-line p-2 break-words whitespace-pre-wrap">{{ JSON.stringify(review.rawJudgeOutput, null, 2) }}</pre>
       </details>
     </div>
-    <div v-if="question.answerExplanation" class="explanation">
+    <div v-if="question.answerExplanation" class="mt-2.5 text-[13px] text-muted">
       <strong>Explanation:</strong> {{ question.answerExplanation }}
     </div>
-    <ul v-if="question.answerSources?.length" class="sources">
-      <li v-for="(source, i) in question.answerSources" :key="i">{{ source }}</li>
+    <ul v-if="question.answerSources?.length" class="mt-1 list-disc pl-[18px] text-xs text-muted">
+      <li v-for="(source, i) in question.answerSources" :key="i" class="py-px">{{ source }}</li>
     </ul>
-    <div v-if="reviewError" class="review-error">{{ reviewError }}</div>
-    <button v-if="!review" @click="runReview" :disabled="reviewing" style="margin-top: 8px">
+    <div v-if="reviewError" class="mt-2 text-[13px] text-danger">{{ reviewError }}</div>
+    <button v-if="!review" class="btn mt-2" @click="runReview" :disabled="reviewing">
       {{ reviewing ? 'Reviewing...' : 'Review' }}
     </button>
   </div>

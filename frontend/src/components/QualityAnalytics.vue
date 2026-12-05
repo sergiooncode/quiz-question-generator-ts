@@ -124,64 +124,62 @@ onMounted(() => {
 </script>
 
 <template>
-  <h1>Quality</h1>
-
-  <section class="chart">
-    <div class="chart-header">
+  <section class="mb-10 max-w-[720px]">
+    <div class="flex items-baseline justify-between gap-3">
       <h2>Qualification funnel</h2>
-      <label class="filter">
+      <label class="flex items-center gap-2 text-[13px] text-muted">
         Requested band
-        <select v-model="funnelBand">
+        <select v-model="funnelBand" class="field px-2 py-1">
           <option value="">All</option>
           <option v-for="b in BANDS" :key="b" :value="b">{{ b.charAt(0) + b.slice(1).toLowerCase() }}</option>
         </select>
       </label>
     </div>
-    <p class="hint">
+    <p class="mb-4 text-sm text-muted">
       How many questions survive each stage. Split by the band they were generated for, because questions
       that haven't been reviewed have no judged band. Click a red line or the Qualified bar to see its questions.
     </p>
-    <p v-if="funnelError" class="error">Could not load the funnel: {{ funnelError }}</p>
+    <p v-if="funnelError" class="text-danger">Could not load the funnel: {{ funnelError }}</p>
     <FunnelChart
       v-else-if="funnel"
       :steps="funnel"
       :selected="selection?.chart === 'funnel' ? selection.stage : null"
       @select="selectStage"
     />
-    <p v-else class="empty">Loading…</p>
+    <p v-else class="text-muted">Loading…</p>
   </section>
 
-  <section class="chart">
+  <section class="mb-10 max-w-[720px]">
     <h2>Requested band vs judged band</h2>
-    <p class="hint">
+    <p class="mb-4 text-sm text-muted">
       Rows are the band the generator was asked for; columns are the band the judge assigned.
       The outlined diagonal is a hit. Click a cell to see its questions.
     </p>
-    <p v-if="matrixError" class="error">Could not load the matrix: {{ matrixError }}</p>
+    <p v-if="matrixError" class="text-danger">Could not load the matrix: {{ matrixError }}</p>
     <BandMatrix
       v-else-if="matrix"
       :cells="matrix"
       :selected="selection?.chart === 'matrix' ? selection.cell : null"
       @select="selectCell"
     />
-    <p v-else class="empty">Loading…</p>
+    <p v-else class="text-muted">Loading…</p>
   </section>
 
-  <section class="chart">
+  <section class="mb-10 max-w-[720px]">
     <h2>Topic × band coverage</h2>
-    <p class="hint">
+    <p class="mb-4 text-sm text-muted">
       Qualified questions by topic and judged band, most crowded topics first. Empty cells show what to generate
       next. A red outline marks a cell well above an even spread; a dashed one, well below (once the bank is big
       enough for that to mean something). Click a cell to see its questions.
     </p>
-    <p v-if="topicBandError" class="error">Could not load topic coverage: {{ topicBandError }}</p>
+    <p v-if="topicBandError" class="text-danger">Could not load topic coverage: {{ topicBandError }}</p>
     <TopicHeatmap
       v-else-if="topicBand"
       :data="topicBand"
       :selected="selection?.chart === 'heatmap' ? selection.cell : null"
       @select="selectTopicCell"
     />
-    <p v-else class="empty">Loading…</p>
+    <p v-else class="text-muted">Loading…</p>
   </section>
 
   <QuestionDrilldown
@@ -193,16 +191,3 @@ onMounted(() => {
     @close="selection = null"
   />
 </template>
-
-<style scoped>
-.chart { max-width: 720px; margin-bottom: 40px; }
-.chart-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.filter { font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
-.filter select {
-  background: var(--bg); color: var(--text); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 4px 8px; font: inherit;
-}
-.hint { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
-.error { color: var(--danger); }
-.empty { color: var(--muted); }
-</style>
