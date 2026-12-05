@@ -30,6 +30,8 @@ npm ci
 npm run db:generate   # generate the Prisma client
 npm run type-check
 npm test              # Vitest; no database or API key needed
+
+cd frontend && npm ci && npm test   # frontend tests (Vitest + Vue Test Utils)
 ```
 
 Tests mock the LLM and database. CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs type-check and tests on every push and pull request.

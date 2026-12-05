@@ -8,6 +8,12 @@ npm run db:generate   # generate the Prisma client
 npm run type-check
 npm test              # unit tests; no database or API key needed
 npm run test:mutation # optional locally; runs in CI on pull requests
+
+# Frontend
+cd frontend
+npm ci
+npm run build         # type-checks with vue-tsc
+npm test
 ```
 
 ## Pull requests
