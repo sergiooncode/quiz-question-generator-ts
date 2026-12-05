@@ -2,11 +2,13 @@
 import { ref } from 'vue'
 import Dashboard from './components/Dashboard.vue'
 import QuestionList from './components/QuestionList.vue'
+import QualityAnalytics from './components/QualityAnalytics.vue'
 
 const activeTab = ref('dashboard')
 const tabs = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'generation', label: 'Generation' },
+  { id: 'quality', label: 'Quality' },
 ]
 </script>
 
@@ -28,6 +30,7 @@ const tabs = [
     <main class="content">
       <Dashboard v-if="activeTab === 'dashboard'" />
       <QuestionList v-if="activeTab === 'generation'" />
+      <QualityAnalytics v-if="activeTab === 'quality'" />
     </main>
   </div>
 </template>
