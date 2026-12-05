@@ -28,9 +28,11 @@ const tabs = [
       </ul>
     </nav>
     <main class="content">
-      <Dashboard v-if="activeTab === 'dashboard'" />
-      <QuestionList v-if="activeTab === 'generation'" />
-      <QualityAnalytics v-if="activeTab === 'quality'" />
+      <div class="content-inner">
+        <Dashboard v-if="activeTab === 'dashboard'" />
+        <QuestionList v-if="activeTab === 'generation'" />
+        <QualityAnalytics v-if="activeTab === 'quality'" />
+      </div>
     </main>
   </div>
 </template>
