@@ -61,6 +61,20 @@ npm run quiz -- qualify --status REJECTED --topic "African rivers"
 | 3 | Independent LLM fact-check, only for questions the judge flagged |
 | 4 | Balance the whole set: answer position (~25% each of a/b/c/d), difficulty (250 per band), topic spread, and no repeated facts |
 
+## Quality analytics API
+
+Read-only endpoints behind the quality charts (Epic 6). Status and funnel stage are computed live from the qualification rules, so they work before `qualify` has been run.
+
+| Endpoint | Returns |
+| -------- | ------- |
+| `GET /api/analytics/band-matrix` | Target band × judged band counts (judged includes `UNREVIEWED`) |
+| `GET /api/analytics/funnel` | Questions entering and stopping at each stage: `stage0`, `review`, `stage2`, `fact_check`, `qualified` |
+| `GET /api/analytics/topic-band` | Topic × judged band counts |
+| `GET /api/analytics/judge-scores` | Count of each AK/CL/OD/TS score (1–5) per judged band |
+| `GET /api/analytics/questions` | The questions behind any bar or cell |
+
+All accept `band` (judged), `topic`, `status` (`pending`, `qualified`, `rejected`), `from` and `to`. The `questions` drill-down also accepts `targetBand`, `judgedBand`, `stoppedAt`, and `scoreDimension` with `score`.
+
 ## Configuration
 
 | Variable | Purpose |
