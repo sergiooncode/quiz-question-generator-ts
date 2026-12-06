@@ -5,6 +5,7 @@ import {
   fetchBandMatrix,
   fetchDrilldown,
   fetchFunnel,
+  fetchLengthBias,
   fetchTopicBand,
   type Band,
   type BandMatrixCell,
@@ -13,10 +14,12 @@ import {
   type FunnelStage,
   type FunnelStep,
   type JudgedBand,
+  type LengthBiasGroup,
   type TopicBandResult,
 } from '../api/analytics'
 import BandMatrix from './charts/BandMatrix.vue'
 import FunnelChart from './charts/FunnelChart.vue'
+import LengthBiasChart from './charts/LengthBiasChart.vue'
 import TopicHeatmap from './charts/TopicHeatmap.vue'
 import QuestionDrilldown from './QuestionDrilldown.vue'
 
@@ -61,11 +64,24 @@ async function loadTopicBand() {
   }
 }
 
+// --- Answer-length bias ------------------------------------------------------------
+const lengthBias = ref<LengthBiasGroup[] | null>(null)
+const lengthBiasError = ref<string | null>(null)
+
+async function loadLengthBias() {
+  try {
+    lengthBias.value = await fetchLengthBias()
+  } catch (e) {
+    lengthBiasError.value = errorText(e)
+  }
+}
+
 // --- Shared drill-down ----------------------------------------------------------
 type Selection =
   | { chart: 'funnel'; stage: FunnelStage; title: string; query: DrilldownQuery }
   | { chart: 'matrix'; cell: { targetBand: Band; judgedBand: JudgedBand }; title: string; query: DrilldownQuery }
   | { chart: 'heatmap'; cell: { topic: string; band: Band }; title: string; query: DrilldownQuery }
+  | { chart: 'length'; group: LengthBiasGroup['group']; title: string; query: DrilldownQuery }
 
 const selection = ref<Selection | null>(null)
 const drilldown = ref<DrilldownQuestion[]>([])
@@ -111,6 +127,15 @@ function selectTopicCell(cell: { topic: string; band: Band }) {
   })
 }
 
+function selectLengthGroup(group: LengthBiasGroup['group'], label: string) {
+  openDrilldown({
+    chart: 'length',
+    group,
+    title: `Correct answer gives itself away by length (${label.toLowerCase()})`,
+    query: { lengthFlagged: true, ...(group === 'ALL' ? {} : { judgedBand: group }) },
+  })
+}
+
 watch(funnelBand, () => {
   if (selection.value?.chart === 'funnel') selection.value = null
   loadFunnel()
@@ -120,6 +145,7 @@ onMounted(() => {
   loadFunnel()
   loadMatrix()
   loadTopicBand()
+  loadLengthBias()
 })
 </script>
 
@@ -178,6 +204,23 @@ onMounted(() => {
       :data="topicBand"
       :selected="selection?.chart === 'heatmap' ? selection.cell : null"
       @select="selectTopicCell"
+    />
+    <p v-else class="text-muted">Loading…</p>
+  </section>
+
+  <section class="mb-10 max-w-[720px]">
+    <h2>Answer-length bias</h2>
+    <p class="mb-4 text-sm text-muted">
+      Where the correct answer's length falls among the four options, by judged band. If it's usually the longest,
+      readers can guess it. A question is flagged when the correct answer is the longest and at least 1.5× the
+      average wrong answer. Click a flagged count to see those questions.
+    </p>
+    <p v-if="lengthBiasError" class="text-danger">Could not load length bias: {{ lengthBiasError }}</p>
+    <LengthBiasChart
+      v-else-if="lengthBias"
+      :groups="lengthBias"
+      :selected="selection?.chart === 'length' ? selection.group : null"
+      @select="selectLengthGroup"
     />
     <p v-else class="text-muted">Loading…</p>
   </section>

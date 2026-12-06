@@ -17,6 +17,7 @@ import {
   PublicationStatus,
   ReviewSignals,
 } from '../../qualification/src';
+import { LengthBias, LengthPosition, measureLengthBias } from './length-bias';
 
 export type Band = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED' | 'EXPERT';
 export const BANDS: readonly Band[] = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'EXPERT'];
@@ -51,6 +52,8 @@ export interface AnalyticsRow {
   scores: Record<ScoreDimension, number> | null;
   status: PublicationStatus;
   stoppedAt: FunnelStage;
+  /** Null when the options can't be measured (see measureLengthBias). */
+  lengthBias: LengthBias | null;
   createdAt: Date;
 }
 
@@ -91,6 +94,7 @@ export function toAnalyticsRow(question: QuestionRecord): AnalyticsRow {
     scores: review ? { AK: review.ak, CL: review.cl, OD: review.od, TS: review.ts } : null,
     status: published ? 'PUBLISHED' : decision.publicationStatus,
     stoppedAt: published ? 'qualified' : stoppedAt,
+    lengthBias: measureLengthBias(question.options, question.correctOption),
     createdAt: question.createdAt,
   };
 }
@@ -120,6 +124,8 @@ export interface DrilldownFilters extends AnalyticsFilters {
   stoppedAt?: FunnelStage;
   scoreDimension?: ScoreDimension;
   score?: number;
+  /** Only questions whose correct answer gives itself away by length. */
+  lengthFlagged?: boolean;
 }
 
 const STATUS_MATCH: Record<StatusFilter, readonly PublicationStatus[]> = {
@@ -139,7 +145,8 @@ export function filterRows(rows: AnalyticsRow[], f: DrilldownFilters): Analytics
       (f.targetBand === undefined || r.targetBand === f.targetBand) &&
       (f.judgedBand === undefined || r.judgedBand === f.judgedBand) &&
       (f.stoppedAt === undefined || r.stoppedAt === f.stoppedAt) &&
-      (f.scoreDimension === undefined || f.score === undefined || r.scores?.[f.scoreDimension] === f.score)
+      (f.scoreDimension === undefined || f.score === undefined || r.scores?.[f.scoreDimension] === f.score) &&
+      (f.lengthFlagged === undefined || (r.lengthBias?.flagged ?? false) === f.lengthFlagged)
   );
 }
 
@@ -243,18 +250,63 @@ export interface DrilldownQuestion {
   judgedBand: JudgedBand;
   status: PublicationStatus;
   stoppedAt: FunnelStage;
+  lengthBias: LengthBias | null;
 }
 
 /** The questions behind any bar or cell. */
 export function drilldown(rows: AnalyticsRow[], filters: DrilldownFilters): DrilldownQuestion[] {
-  return filterRows(rows, filters).map(({ id, uuid, questionText, topic, targetBand, judgedBand, status, stoppedAt }) => ({
-    id,
-    uuid,
-    questionText,
-    topic,
-    targetBand,
-    judgedBand,
-    status,
-    stoppedAt,
-  }));
+  return filterRows(rows, filters).map(
+    ({ id, uuid, questionText, topic, targetBand, judgedBand, status, stoppedAt, lengthBias }) => ({
+      id,
+      uuid,
+      questionText,
+      topic,
+      targetBand,
+      judgedBand,
+      status,
+      stoppedAt,
+      lengthBias,
+    })
+  );
+}
+
+export interface LengthBiasGroup {
+  /** ALL, a judged band, or UNREVIEWED. */
+  group: 'ALL' | JudgedBand;
+  /** Questions whose options could be measured. */
+  measured: number;
+  longest: number;
+  middle: number;
+  shortest: number;
+  /** Longest and at least FLAG_RATIO times the average wrong answer. */
+  flagged: number;
+  /** Median of correct length / average wrong length, or null with nothing measured. */
+  medianRatio: number | null;
+}
+
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function summarise(group: LengthBiasGroup['group'], rows: AnalyticsRow[]): LengthBiasGroup {
+  const measured = rows.map((r) => r.lengthBias).filter((b): b is LengthBias => b !== null);
+  const count = (p: LengthPosition) => measured.filter((b) => b.position === p).length;
+  return {
+    group,
+    measured: measured.length,
+    longest: count('longest'),
+    middle: count('middle'),
+    shortest: count('shortest'),
+    flagged: measured.filter((b) => b.flagged).length,
+    medianRatio: median(measured.map((b) => b.ratio)),
+  };
+}
+
+/** Answer-length bias overall and per judged band, Unreviewed last. For QUI-46. */
+export function lengthBiasByBand(rows: AnalyticsRow[]): LengthBiasGroup[] {
+  const groups: JudgedBand[] = [...BANDS, 'UNREVIEWED'];
+  return [summarise('ALL', rows), ...groups.map((g) => summarise(g, rows.filter((r) => r.judgedBand === g)))];
 }

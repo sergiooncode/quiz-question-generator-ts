@@ -8,6 +8,7 @@ import {
   getDrilldown,
   getFunnel,
   getJudgeScores,
+  getLengthBias,
   getTopicBand,
 } from './analytics.controller';
 
@@ -119,6 +120,34 @@ describe('aggregate endpoints', () => {
     await getJudgeScores(c);
     const ak4 = c.body.data.find((x: any) => x.dimension === 'AK' && x.score === 4 && x.band === 'EXPERT');
     expect(ak4.count).toBe(2);
+  });
+});
+
+describe('length bias', () => {
+  it('summarises overall and per judged band', async () => {
+    prisma.question.findMany.mockResolvedValue([
+      question(1, { options: ['a) The Amazon River', 'b) Nile', 'c) Congo', 'd) Niger'] }),
+      question(2),
+    ]);
+    const c = ctx();
+    await getLengthBias(c);
+    expect(c.body.data[0]).toMatchObject({ group: 'ALL', measured: 2, longest: 1, flagged: 1 });
+    expect(c.body.data.find((g: any) => g.group === 'EXPERT')).toMatchObject({ measured: 2, flagged: 1 });
+  });
+
+  it('drills down to flagged questions in a band', async () => {
+    prisma.question.findMany.mockResolvedValue([
+      question(1, { options: ['a) The Amazon River', 'b) Nile', 'c) Congo', 'd) Niger'] }),
+      question(2),
+    ]);
+    const c = ctx({ lengthFlagged: 'true', judgedBand: 'EXPERT' });
+    await getDrilldown(c);
+    expect(c.body.data.map((q: any) => q.uuid)).toEqual(['u-1']);
+    expect(c.body.data[0].lengthBias).toMatchObject({ position: 'longest', flagged: true });
+  });
+
+  it('rejects a non-boolean lengthFlagged', async () => {
+    await expect(getDrilldown(ctx({ lengthFlagged: 'yes' }))).rejects.toMatchObject({ status: 400 });
   });
 });
 

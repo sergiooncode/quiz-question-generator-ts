@@ -20,17 +20,35 @@ const topicBand = {
     { topic: 'Rivers', band: 'ADVANCED', count: 1 },
   ],
 }
+const lengthBias = [
+  { group: 'ALL', measured: 69, longest: 23, middle: 35, shortest: 11, flagged: 12, medianRatio: 1 },
+  { group: 'BEGINNER', measured: 0, longest: 0, middle: 0, shortest: 0, flagged: 0, medianRatio: null },
+  { group: 'INTERMEDIATE', measured: 0, longest: 0, middle: 0, shortest: 0, flagged: 0, medianRatio: null },
+  { group: 'ADVANCED', measured: 8, longest: 4, middle: 1, shortest: 3, flagged: 2, medianRatio: 1.1 },
+  { group: 'EXPERT', measured: 26, longest: 8, middle: 14, shortest: 4, flagged: 5, medianRatio: 1.02 },
+  { group: 'UNREVIEWED', measured: 32, longest: 11, middle: 17, shortest: 4, flagged: 5, medianRatio: 1 },
+]
 const questions = [
-  { id: 1, uuid: 'a', questionText: 'Which river…?', topic: 'Rivers', targetBand: 'EXPERT', judgedBand: 'ADVANCED', status: 'QUALIFIED', stoppedAt: 'qualified' },
-  { id: 2, uuid: 'b', questionText: 'Which desert…?', topic: 'Deserts', targetBand: 'EXPERT', judgedBand: 'ADVANCED', status: 'REJECTED', stoppedAt: 'stage2' },
+  { id: 1, uuid: 'a', questionText: 'Which river…?', topic: 'Rivers', targetBand: 'EXPERT', judgedBand: 'ADVANCED', status: 'QUALIFIED', stoppedAt: 'qualified', lengthBias: { position: 'longest', ratio: 2.3, flagged: true } },
+  { id: 2, uuid: 'b', questionText: 'Which desert…?', topic: 'Deserts', targetBand: 'EXPERT', judgedBand: 'ADVANCED', status: 'REJECTED', stoppedAt: 'stage2', lengthBias: null },
 ]
 
 const ok = (data: unknown) => ({ ok: true, json: () => Promise.resolve({ data }) })
 const fail = (status: number, error: string) => ({ ok: false, status, json: () => Promise.resolve({ error }) })
 
-function stubApi(overrides: Partial<Record<'funnel' | 'matrix' | 'topicBand' | 'questions', unknown>> = {}) {
-  const responses = { funnel: ok(funnel), matrix: ok(matrix), topicBand: ok(topicBand), questions: ok(questions), ...overrides }
+function stubApi(
+  overrides: Partial<Record<'funnel' | 'matrix' | 'topicBand' | 'lengthBias' | 'questions', unknown>> = {},
+) {
+  const responses = {
+    funnel: ok(funnel),
+    matrix: ok(matrix),
+    topicBand: ok(topicBand),
+    lengthBias: ok(lengthBias),
+    questions: ok(questions),
+    ...overrides,
+  }
   const fetchMock = vi.fn((url: string) => {
+    if (url.startsWith('/api/analytics/length-bias')) return Promise.resolve(responses.lengthBias)
     if (url.startsWith('/api/analytics/questions')) return Promise.resolve(responses.questions)
     if (url.startsWith('/api/analytics/topic-band')) return Promise.resolve(responses.topicBand)
     if (url.startsWith('/api/analytics/funnel')) return Promise.resolve(responses.funnel)
@@ -151,6 +169,40 @@ describe('QualityAnalytics', () => {
       stubApi({ topicBand: fail(500, 'Internal server error') })
       const wrapper = await mountPage()
       expect(wrapper.text()).toContain('Could not load topic coverage: Internal server error')
+      expect(wrapper.findAll('.band-matrix [role="gridcell"]')).toHaveLength(20)
+    })
+  })
+
+  describe('length bias', () => {
+    it('loads and draws a bar per group', async () => {
+      const fetchMock = stubApi()
+      const wrapper = await mountPage()
+      expect(fetchMock).toHaveBeenCalledWith('/api/analytics/length-bias')
+      expect(wrapper.findAll('.length-bias [role="listitem"]')).toHaveLength(6)
+    })
+
+    it('lists the flagged questions of a band, with how much longer the answer is', async () => {
+      const fetchMock = stubApi()
+      const wrapper = await mountPage()
+      await wrapper.find('[aria-label="Expert: 5 flagged of 26"]').trigger('click')
+      await flushPromises()
+      expect(fetchMock).toHaveBeenCalledWith('/api/analytics/questions?lengthFlagged=true&judgedBand=EXPERT')
+      expect(wrapper.text()).toContain('Correct answer gives itself away by length (expert)')
+      expect(wrapper.text()).toContain('correct answer 2.3× the average wrong one')
+    })
+
+    it('drills into all flagged questions from the All row without a band filter', async () => {
+      const fetchMock = stubApi()
+      const wrapper = await mountPage()
+      await wrapper.find('[aria-label="All: 12 flagged of 69"]').trigger('click')
+      await flushPromises()
+      expect(fetchMock).toHaveBeenCalledWith('/api/analytics/questions?lengthFlagged=true')
+    })
+
+    it('shows an error without hiding the other charts', async () => {
+      stubApi({ lengthBias: fail(500, 'Internal server error') })
+      const wrapper = await mountPage()
+      expect(wrapper.text()).toContain('Could not load length bias: Internal server error')
       expect(wrapper.findAll('.band-matrix [role="gridcell"]')).toHaveLength(20)
     })
   })

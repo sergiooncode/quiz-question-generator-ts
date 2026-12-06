@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   AnalyticsRow,
+  lengthBiasByBand,
   QuestionRecord,
   bandMatrix,
   drilldown,
@@ -52,6 +53,7 @@ const row = (overrides: Partial<AnalyticsRow> = {}): AnalyticsRow => ({
   scores: { AK: 4, CL: 3, OD: 5, TS: 2 },
   status: 'QUALIFIED',
   stoppedAt: 'qualified',
+  lengthBias: null,
   createdAt: new Date('2026-07-01T00:00:00Z'),
   ...overrides,
 });
@@ -68,6 +70,8 @@ describe('toAnalyticsRow', () => {
       scores: { AK: 4, CL: 3, OD: 5, TS: 2 },
       status: 'QUALIFIED',
       stoppedAt: 'qualified',
+      // "Paris" vs Lyon, Nice, Lille: 5 / (4+4+5)/3
+      lengthBias: { position: 'middle', ratio: 5 / (13 / 3), flagged: false },
       createdAt: new Date('2026-07-01T00:00:00Z'),
     });
   });
@@ -256,7 +260,58 @@ describe('drilldown', () => {
         judgedBand: 'EXPERT',
         status: 'REJECTED',
         stoppedAt: 'stage0',
+        lengthBias: null,
       },
     ]);
+  });
+});
+
+describe('lengthFlagged filter', () => {
+  const flagged = { position: 'longest' as const, ratio: 2, flagged: true };
+  const plain = { position: 'middle' as const, ratio: 1, flagged: false };
+  const rows = [row({ id: 1, lengthBias: flagged }), row({ id: 2, lengthBias: plain }), row({ id: 3, lengthBias: null })];
+
+  it('keeps only flagged questions when true, and the rest when false', () => {
+    expect(filterRows(rows, { lengthFlagged: true }).map((r) => r.id)).toEqual([1]);
+    expect(filterRows(rows, { lengthFlagged: false }).map((r) => r.id)).toEqual([2, 3]);
+  });
+});
+
+describe('lengthBiasByBand', () => {
+  const lb = (position: 'longest' | 'middle' | 'shortest', ratio: number) => ({
+    position,
+    ratio,
+    flagged: position === 'longest' && ratio >= 1.5,
+  });
+
+  const groups = lengthBiasByBand([
+    row({ judgedBand: 'EXPERT', lengthBias: lb('longest', 2) }),
+    row({ judgedBand: 'EXPERT', lengthBias: lb('longest', 1.2) }),
+    row({ judgedBand: 'EXPERT', lengthBias: lb('shortest', 0.5) }),
+    row({ judgedBand: 'ADVANCED', lengthBias: lb('middle', 1) }),
+    row({ judgedBand: 'UNREVIEWED', scores: null, lengthBias: lb('longest', 3) }),
+    row({ judgedBand: 'EXPERT', lengthBias: null }),
+  ]);
+  const group = (g: string) => groups.find((x) => x.group === g)!;
+
+  it('returns ALL first, then each band, then Unreviewed', () => {
+    expect(groups.map((g) => g.group)).toEqual(['ALL', 'BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'EXPERT', 'UNREVIEWED']);
+  });
+
+  it('counts positions and flags over measurable questions only', () => {
+    expect(group('ALL')).toEqual({ group: 'ALL', measured: 5, longest: 3, middle: 1, shortest: 1, flagged: 2, medianRatio: 1.2 });
+    expect(group('EXPERT')).toMatchObject({ measured: 3, longest: 2, shortest: 1, flagged: 1, medianRatio: 1.2 });
+    expect(group('UNREVIEWED')).toMatchObject({ measured: 1, flagged: 1, medianRatio: 3 });
+  });
+
+  it('takes the mean of the two middle values for an even count', () => {
+    const g = lengthBiasByBand([row({ lengthBias: lb('middle', 1) }), row({ lengthBias: lb('longest', 2) })])[0];
+    expect(g.medianRatio).toBe(1.5);
+  });
+
+  it('reports a null median for an empty group', () => {
+    expect(group('BEGINNER')).toEqual({
+      group: 'BEGINNER', measured: 0, longest: 0, middle: 0, shortest: 0, flagged: 0, medianRatio: null,
+    });
   });
 });

@@ -16,6 +16,23 @@ export interface BandMatrixCell {
   count: number
 }
 
+export interface LengthBias {
+  position: 'longest' | 'middle' | 'shortest'
+  /** Correct answer length / average wrong answer length. */
+  ratio: number
+  flagged: boolean
+}
+
+export interface LengthBiasGroup {
+  group: 'ALL' | JudgedBand
+  measured: number
+  longest: number
+  middle: number
+  shortest: number
+  flagged: number
+  medianRatio: number | null
+}
+
 export interface DrilldownQuestion {
   id: number
   uuid: string
@@ -25,6 +42,7 @@ export interface DrilldownQuestion {
   judgedBand: JudgedBand
   status: PublicationStatus
   stoppedAt: FunnelStage
+  lengthBias: LengthBias | null
 }
 
 export interface FunnelStep {
@@ -54,12 +72,13 @@ export type DrilldownQuery = Partial<{
   targetBand: Band
   judgedBand: JudgedBand
   stoppedAt: FunnelStage
+  lengthFlagged: boolean
 }>
 
-async function get<T>(path: string, query: Record<string, string | undefined> = {}): Promise<T> {
+async function get<T>(path: string, query: Record<string, string | boolean | undefined> = {}): Promise<T> {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined) params.set(key, value)
+    if (value !== undefined) params.set(key, String(value))
   }
   const qs = params.toString()
   const res = await fetch(qs ? `${path}?${qs}` : path)
@@ -80,6 +99,10 @@ export function fetchFunnel(query: { targetBand?: Band } = {}): Promise<FunnelSt
 
 export function fetchTopicBand(query: { status?: 'pending' | 'qualified' | 'rejected' } = {}): Promise<TopicBandResult> {
   return get('/api/analytics/topic-band', query)
+}
+
+export function fetchLengthBias(): Promise<LengthBiasGroup[]> {
+  return get('/api/analytics/length-bias')
 }
 
 export function fetchDrilldown(query: DrilldownQuery): Promise<DrilldownQuestion[]> {

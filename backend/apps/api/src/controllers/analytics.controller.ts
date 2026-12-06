@@ -12,6 +12,7 @@ import {
   filterRows,
   funnel,
   judgeScores,
+  lengthBiasByBand,
   toAnalyticsRow,
   topicBand,
 } from '../../../../libs/analytics/src';
@@ -33,6 +34,7 @@ const drilldownSchema = filtersSchema
     stoppedAt: z.enum(FUNNEL_STAGES as [string, ...string[]]).optional(),
     scoreDimension: z.enum(SCORE_DIMENSIONS as [string, ...string[]]).optional(),
     score: z.coerce.number().int().min(1).max(5).optional(),
+    lengthFlagged: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
   })
   .refine((f) => (f.scoreDimension === undefined) === (f.score === undefined), {
     message: 'scoreDimension and score must be given together',
@@ -82,6 +84,10 @@ export async function getTopicBand(ctx: Context) {
 
 export async function getJudgeScores(ctx: Context) {
   ctx.body = { data: judgeScores(await filtered(ctx)) };
+}
+
+export async function getLengthBias(ctx: Context) {
+  ctx.body = { data: lengthBiasByBand(await filtered(ctx)) };
 }
 
 export async function getDrilldown(ctx: Context) {

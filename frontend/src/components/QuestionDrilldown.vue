@@ -31,7 +31,12 @@ const STAGE_LABEL: Record<DrilldownQuestion['stoppedAt'], string> = {
     <ul v-else class="rounded-lg border border-line">
       <li v-for="q in questions" :key="q.uuid" class="flex flex-col gap-0.5 border-b border-line px-3.5 py-2.5 last:border-b-0">
         <span class="text-sm">{{ q.questionText }}</span>
-        <span class="text-xs text-muted">{{ q.topic }} · {{ STAGE_LABEL[q.stoppedAt] }}</span>
+        <span class="text-xs text-muted">
+          {{ q.topic }} · {{ STAGE_LABEL[q.stoppedAt] }}
+          <template v-if="q.lengthBias?.flagged">
+            · <span class="text-danger">correct answer {{ q.lengthBias.ratio.toFixed(1) }}× the average wrong one</span>
+          </template>
+        </span>
       </li>
     </ul>
   </section>
